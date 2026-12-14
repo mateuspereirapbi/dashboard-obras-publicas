@@ -1,9 +1,8 @@
-<img width="1310" height="733" alt="image" src="https://github.com/user-attachments/assets/eb77b448-c200-4863-8e3b-911264bcf3d6" />
 # Dashboard de empreitadas e investimento (contratação pública)
 
 Análise dos contratos de **empreitadas de obras públicas** celebrados em Portugal entre **janeiro e outubro de 2026**, com dados abertos do Portal BASE. O projeto cobre todo o processo: extração e limpeza em **Python**, modelação e consultas em **SQL (SQLite)** e um dashboard interativo em **Power BI**.
 
-IMAGEM_AQUI
+<img width="1310" height="733" alt="image" src="https://github.com/user-attachments/assets/eb77b448-c200-4863-8e3b-911264bcf3d6" />
 
 ## Principais conclusões
 
