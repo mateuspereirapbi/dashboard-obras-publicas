@@ -1,32 +1,55 @@
+<img width="1310" height="733" alt="image" src="https://github.com/user-attachments/assets/eb77b448-c200-4863-8e3b-911264bcf3d6" />
 # Dashboard de empreitadas e investimento (contratação pública)
 
-Dashboard em **Power BI** alimentado por um pipeline em **Python** e uma base de dados **SQLite**, sobre contratos públicos de empreitadas celebrados entre dezembro de 2025 e outubro de 2026.
+Análise dos contratos de **empreitadas de obras públicas** celebrados em Portugal entre **janeiro e outubro de 2026**, com dados abertos do Portal BASE. O projeto cobre todo o processo: extração e limpeza em **Python**, modelação e consultas em **SQL (SQLite)** e um dashboard interativo em **Power BI**.
 
-<img width="1292" height="734" alt="image" src="https://github.com/user-attachments/assets/b20e8f49-e398-4da1-a153-ddb317d8727a" />
+IMAGEM_AQUI
 
+## Principais conclusões
 
+| Indicador | Valor |
+|---|---|
+| Contratos analisados (CPV 45) | **9 893** |
+| Investimento total | **3,80 mil M€** |
+| Valor médio por contrato | **383,7 mil €** |
+| Prazo médio de execução | **136 dias** |
+| Poupança face ao preço base | **421 M€ (~10,7%)** |
 
-## O que o dashboard mostra
-
-- **Total investido:** montante global contratado em obras públicas (3,82 bn€).
-- **Volume de obras:** número de empreitadas adjudicadas (cerca de 10 mil).
-- **Valor e prazo médios:** custo médio por empreitada e prazo médio de execução.
-- **Poupança total:** diferença entre o preço base e o preço contratual.
-- **Tipos de procedimento:** distribuição do investimento por concurso público, ajuste direto, consulta prévia e outros.
-- **Distribuição geográfica:** onde as obras são executadas, no continente e nas ilhas.
-- **Evolução mensal:** ritmo do investimento ao longo do período.
+- **Concurso público domina:** 72% do valor foi adjudicado por concurso público e 13% por ajuste direto.
+- **Empreiteiros pouco concentrados:** os 10 maiores adjudicatários ficaram com 20,8% do valor; o maior, a ZAGOPE, com 4,4% numa única obra (167 M€).
+- **Estratégias diferentes no topo do ranking:** há empresas que ganham poucas obras de grande dimensão e outras que ganham dezenas de obras mais pequenas.
+- **Investimento irregular ao longo do ano**, com picos em março e julho (outubro tem dados apenas até dia 28).
 
 ## Arquitetura
 
-1. **Extração e tratamento (`etl_obras.py`):** lê o ficheiro de contratos, filtra as empreitadas, converte tipos (preços e datas), remove registos sem preço contratual e grava a tabela `fact_empreitadas`.
-2. **Modelação (`views.sql`):** views analíticas sobre a base SQLite:
-   - `vw_top_empreiteiros`: ranking nacional de adjudicatários por valor adjudicado.
-   - `vw_evolucao_mensal`: investimento mensal e variação percentual face ao mês anterior (MoM).
-3. **Visualização (`Dashboard_Obras_Publicas_2026.pbix`):** relatório Power BI com tema escuro, cartões de KPI personalizados e mapa em tons de azul.
+1. **Extração e tratamento (`etl_obras.py`):** lê o ficheiro de contratos, filtra as empreitadas com CPV principal 45, converte preços e datas, extrai o nome e NIF do adjudicatário e da entidade adjudicante, calcula a poupança e grava a tabela `fact_empreitadas` em SQLite.
+2. **Modelação (SQL):** vistas analíticas sobre a base SQLite:
+   - `vw_top_empreiteiros`: ranking nacional de adjudicatários por valor adjudicado (`RANK() OVER`);
+   - `vw_evolucao_mensal`: investimento mensal e variação face ao mês anterior (`LAG`);
+   - `vw_tipo_procedimento`: obras, valor total e valor médio por tipo de procedimento;
+   - `vw_entidades_adjudicantes`: investimento por entidade adjudicante.
+3. **Visualização (`Dashboard_Obras_Publicas_2026.pbix`):** relatório Power BI com cartões de KPI, investimento por tipo de procedimento, mapa por local de execução e evolução mensal.
 
-## Critério de filtragem
+```sql
+CREATE VIEW vw_top_empreiteiros AS
+SELECT
+    adjudicatario_nif,
+    adjudicatario_nome,
+    COUNT(idcontrato)                                AS num_obras_ganhas,
+    ROUND(SUM(precocontratual), 2)                   AS valor_total_adjudicado,
+    ROUND(100.0 * SUM(precocontratual)
+          / (SELECT SUM(precocontratual) FROM fact_empreitadas), 2) AS quota_valor_pct,
+    RANK() OVER (ORDER BY SUM(precocontratual) DESC) AS ranking_nacional
+FROM fact_empreitadas
+WHERE adjudicatario_nif IS NOT NULL
+GROUP BY adjudicatario_nif, adjudicatario_nome;
+```
 
-São consideradas empreitadas os contratos cujo tipo contém "obra" ou "empreitada", ou cujo código CPV começa por 45 (trabalhos de construção). Contratos sem preço contratual são excluídos.
+## Critérios e qualidade dos dados
+
+- São consideradas as empreitadas de obras públicas cujo **CPV principal** começa por 45 (trabalhos de construção); as concessões ficam de fora.
+- Foram removidos 66 registos sem preço contratual ou sem data de celebração.
+- A **poupança** só é calculada quando o preço base e o preço contratual são válidos e o preço base não excede 3× o contratual. Isto evita contar várias vezes o preço base de procedimentos com vários lotes, bem como erros de registo.
 
 ## Dados
 
@@ -35,19 +58,11 @@ Ficheiro usado: `Contratos2026.json` (cerca de 570 MB, por isso não está inclu
 
 ## Como correr
 
-1. Descarregar o ficheiro de contratos de 2026 da fonte acima e colocá-lo na pasta do projeto como `Contratos2026.json`.
-2. Instalar a dependência: `pip install pandas`
-3. Correr o pipeline: `python etl_obras.py` (gera `obras_publicas.db`).
-4. Executar `views.sql` sobre a base de dados para criar as views (por exemplo, no DB Browser for SQLite).
-5. Abrir o `.pbix` no Power BI Desktop e atualizar a origem de dados, se for preciso.
+1. Descarregar o ficheiro de contratos de 2026 e guardá-lo como `Contratos2026.json` na pasta do projeto.
+2. `pip install pandas` e `python etl_obras.py`. É gerada a base `obras_publicas.db`.
+3. Abrir a base no DB Browser for SQLite e criar as vistas (por exemplo, a consulta acima).
+4. Abrir o `.pbix` no Power BI Desktop e carregar em **Atualizar**.
 
-## Limitações
+---
 
-- Um contrato celebrado não equivale a uma obra concluída.
-- Os valores dependem de como a fonte regista o preço contratual e as modificações aos contratos.
-- O dashboard mostra o panorama geral. O ranking de adjudicatários e a variação mensal estão disponíveis na base de dados, mas não no relatório.
-- A variação mensal do primeiro e do último mês pode ser enganadora se esses meses estiverem incompletos.
-
-## Autor
-
-Mateus Pereira
+**Autor:** Mateus Alves Pereira · [LinkedIn](https://linkedin.com/in/mateusalvespereira)
