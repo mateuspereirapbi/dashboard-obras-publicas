@@ -1,99 +1,121 @@
 # ==============================================================================
-# BLOCO 1: IMPORTAR BIBLIOTECAS
-# As bibliotecas são conjuntos de ferramentas pré-feitas que expandem o Python.
+# ETL - Contratos de Obras Públicas (Portal BASE, 2026)
+# Lê o ficheiro bruto, filtra empreitadas de obras públicas, limpa os dados e
+# grava-os numa base de dados SQLite para análise em SQL e Power BI.
 # ==============================================================================
-import pandas as pd  # 'pandas' é a biblioteca principal para manipular dados em tabelas (DataFrames)
-import sqlite3    # 'sqlite3' permite criar e gerir bases de dados SQL diretamente em ficheiro
-import os         # 'os' ajuda a verificar se os ficheiros existem na pasta
+import pandas as pd
+import sqlite3
 
 print("=== INÍCIO DO PROCESSAMENTO ===")
 
-# ==============================================================================
-# BLOCO 2: CARREGAR OS DADOS BRUTOS
-# Aqui lemos o ficheiro que descarregaste do portal e carregamo-lo em memória.
-# ==============================================================================
-# Ajusta o nome abaixo se o teu ficheiro for .xlsx ou .csv!
-NOME_FICHEIRO = "Contratos2026.json" 
-
+# ------------------------------------------------------------------------------
+# BLOCO 1: CARREGAR OS DADOS BRUTOS
+# ------------------------------------------------------------------------------
+NOME_FICHEIRO = "Contratos2026.json"
 print(f"1. A carregar o ficheiro '{NOME_FICHEIRO}'...")
 
-if NOME_FICHEIRO.endswith('.json'):
+if NOME_FICHEIRO.endswith(".json"):
     df_bruto = pd.read_json(NOME_FICHEIRO)
-elif NOME_FICHEIRO.endswith('.xlsx'):
+elif NOME_FICHEIRO.endswith(".xlsx"):
     df_bruto = pd.read_excel(NOME_FICHEIRO)
 else:
     df_bruto = pd.read_csv(NOME_FICHEIRO, sep=";", encoding="utf-8")
 
-# Imprimir o tamanho inicial do conjunto de dados
-print(f"   -> Sucesso! Carregados {len(df_bruto)} registos brutos.")
-
-# ==============================================================================
-# BLOCO 3: FILTRAR APENAS EMPREITADAS DE OBRAS PÚBLICAS
-# Como o dataset contém todos os contratos, filtramos apenas os de Obras/CPV 45.
-# ==============================================================================
-print("2. A filtrar empreitadas de obras públicas...")
-
-# Normalizar os nomes das colunas para minúsculas para evitar erros de escrita
+print(f"   -> Carregados {len(df_bruto)} registos brutos.")
 df_bruto.columns = [col.lower().strip() for col in df_bruto.columns]
 
-# Identificar a coluna do tipo de contrato e do CPV
-coluna_tipo = 'tipocontrato' if 'tipocontrato' in df_bruto.columns else 'tipo_contrato'
-coluna_cpv = 'cpv' if 'cpv' in df_bruto.columns else 'codigo_cpv'
 
-# Criar a máscara de filtragem (condição lógica)
-filtro_obras = (
-    df_bruto[coluna_tipo].astype(str).str.contains('obra|empreitada', case=False, na=False) |
-    df_bruto[coluna_cpv].astype(str).str.startswith('45', na=False)
-)
+# ------------------------------------------------------------------------------
+# BLOCO 2: FUNÇÕES AUXILIARES PARA CAMPOS EM LISTA
+# No Portal BASE, 'cpv', 'adjudicatarios' e 'adjudicante' vêm como listas de
+# dicionários. Extraímos os campos úteis ANTES de converter tudo para texto.
+# ------------------------------------------------------------------------------
+def primeiro(valor, chave):
+    """Devolve 'chave' do primeiro dicionário de uma lista (ou None)."""
+    if isinstance(valor, list) and valor and isinstance(valor[0], dict):
+        return valor[0].get(chave)
+    if isinstance(valor, dict):
+        return valor.get(chave)
+    return None
 
-# Aplicar o filtro e criar uma nova tabela (DataFrame) só com as obras
+
+def cpv_principal(valor):
+    """Código CPV marcado como 'Principal' (ou o primeiro da lista)."""
+    if isinstance(valor, list):
+        for item in valor:
+            if isinstance(item, dict) and item.get("CPVObjeto") == "Principal":
+                return item.get("cpvID")
+        return primeiro(valor, "cpvID")
+    return str(valor) if pd.notna(valor) else None
+
+
+def tem_empreitada(valor):
+    """True se 'tipocontrato' inclui 'Empreitadas de obras públicas'."""
+    itens = valor if isinstance(valor, list) else [valor]
+    return any("empreitada" in str(i).lower() for i in itens)
+
+
+# ------------------------------------------------------------------------------
+# BLOCO 3: FILTRAR EMPREITADAS DE OBRAS PÚBLICAS (CPV 45)
+# Correção: antes, a coluna 'cpv' era uma lista e str.startswith('45') nunca
+# era verdadeiro; o filtro também apanhava 'Concessão de obras públicas'.
+# ------------------------------------------------------------------------------
+print("2. A filtrar empreitadas de obras públicas...")
+
+df_bruto["cpv_codigo"] = df_bruto["cpv"].apply(cpv_principal)
+df_bruto["cpv_divisao"] = df_bruto["cpv_codigo"].astype(str).str[:2]
+
+filtro_obras = df_bruto["tipocontrato"].apply(tem_empreitada) & (df_bruto["cpv_divisao"] == "45")
 df_obras = df_bruto[filtro_obras].copy()
-print(f"   -> Encontrados {len(df_obras)} registos de obras públicas.")
+print(f"   -> Encontrados {len(df_obras)} contratos de empreitadas (CPV 45).")
 
-# ==============================================================================
-# BLOCO 4: TRATAMENTO E LIMPEZA DE DADOS (FEATURE ENGINEERING)
-# Aqui corrigimos os tipos de dados (texto -> número / texto -> data).
-# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# BLOCO 4: LIMPEZA E NOVAS COLUNAS
+# ------------------------------------------------------------------------------
 print("3. A limpar e transformar os dados...")
 
-# 4.1 Converter Preço Contratual para número decimal (float)
-if 'precocontratual' in df_obras.columns:
-    df_obras['precocontratual'] = pd.to_numeric(
-        df_obras['precocontratual'].astype(str).str.replace(',', '.'), 
-        errors='coerce'
-    )
+for col in ["precocontratual", "precobaseprocedimento", "precototalefetivo"]:
+    if col in df_obras.columns:
+        df_obras[col] = pd.to_numeric(
+            df_obras[col].astype(str).str.replace(",", "."), errors="coerce"
+        )
 
-# 4.2 Converter Data de Celebração e extrair Ano e Mês
-if 'datacelebracaocontrato' in df_obras.columns:
-    df_obras['datacelebracaocontrato'] = pd.to_datetime(df_obras['datacelebracaocontrato'], errors='coerce')
-    df_obras['ano_celebracao'] = df_obras['datacelebracaocontrato'].dt.year
-    df_obras['mes_celebracao'] = df_obras['datacelebracaocontrato'].dt.month
-    df_obras['mes_ano'] = df_obras['datacelebracaocontrato'].dt.to_period('M').astype(str)
+# Nomes e NIF legíveis (em vez da lista inteira como texto)
+df_obras["adjudicatario_nome"] = df_obras["adjudicatarios"].apply(lambda v: primeiro(v, "descEntContrato"))
+df_obras["adjudicatario_nif"] = df_obras["adjudicatarios"].apply(lambda v: primeiro(v, "nifEntContrato"))
+df_obras["adjudicatario_pme"] = df_obras["adjudicatarios"].apply(lambda v: primeiro(v, "adjudicatarioPME"))
+df_obras["adjudicante_nome"] = df_obras["adjudicante"].apply(lambda v: primeiro(v, "descEntContrato"))
+df_obras["adjudicante_nif"] = df_obras["adjudicante"].apply(lambda v: primeiro(v, "nifEntContrato"))
+df_obras["adjudicante_nuts"] = df_obras["adjudicante"].apply(lambda v: primeiro(v, "NUTsDesc"))
 
-# ==============================================================================
-# BLOCO 4.3: TRATAMENTO DE VALORES COMPLEXOS (LISTAS) E NULOS
-# ==============================================================================
-# Remover registos sem preço
-df_limpo = df_obras.dropna(subset=['precocontratual']).copy()
+# Datas
+df_obras["datacelebracaocontrato"] = pd.to_datetime(df_obras["datacelebracaocontrato"], errors="coerce")
+df_obras["ano_celebracao"] = df_obras["datacelebracaocontrato"].dt.year
+df_obras["mes_celebracao"] = df_obras["datacelebracaocontrato"].dt.month
+df_obras["mes_ano"] = df_obras["datacelebracaocontrato"].dt.to_period("M").astype(str)
 
-# Converter qualquer coluna que contenha listas ou dicionários em texto simples (string)
+# Poupança face ao preço base, só quando os dois preços são válidos
+base, preco = df_obras["precobaseprocedimento"], df_obras["precocontratual"]
+valido = (base > 0) & (preco > 0) & (base >= preco) & (base <= 3 * preco)
+df_obras["poupanca"] = (base - preco).where(valido)
+
+# Remover registos sem preço, com preço 0 ou sem data de celebração
+antes = len(df_obras)
+df_limpo = df_obras[(df_obras["precocontratual"] > 0) & df_obras["datacelebracaocontrato"].notna()].copy()
+print(f"   -> Removidos {antes - len(df_limpo)} registos sem preço ou sem data.")
+
+# Restantes listas/dicionários passam a texto para caberem no SQLite
 for col in df_limpo.columns:
     df_limpo[col] = df_limpo[col].apply(lambda x: str(x) if isinstance(x, (list, dict)) else x)
 
 
-# ==============================================================================
-# BLOCO 5: EXPORTAR PARA A BASE DE DADOS SQL
-# ==============================================================================
-print("4. A guardar os dados na base de dados SQLite 'obras_publicas.db'...")
+# ------------------------------------------------------------------------------
+# BLOCO 5: EXPORTAR PARA SQLITE
+# ------------------------------------------------------------------------------
+print("4. A guardar em 'obras_publicas.db'...")
+with sqlite3.connect("obras_publicas.db") as conexao:
+    df_limpo.to_sql("fact_empreitadas", conexao, if_exists="replace", index=False)
 
-# Conectar à base de dados SQLite
-conexao = sqlite3.connect("obras_publicas.db")
-
-# Gravar o DataFrame limpo na tabela 'fact_empreitadas'
-df_limpo.to_sql("fact_empreitadas", conexao, if_exists="replace", index=False)
-
-# Fechar a conexão
-conexao.close()
-
-print("=== PROCESSO CONCLUÍDO COM SUCESSO ===")
-print("Ficheiro 'obras_publicas.db' gerado e pronto para consultas SQL!")
+print(f"=== CONCLUÍDO: {len(df_limpo)} contratos, "
+      f"{df_limpo['precocontratual'].sum() / 1e9:.2f} mil M€ ===")
