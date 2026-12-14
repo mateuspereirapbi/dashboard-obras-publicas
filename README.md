@@ -59,7 +59,7 @@ Ficheiro usado: `Contratos2026.json` (cerca de 570 MB, por isso não está inclu
 
 1. Descarregar o ficheiro de contratos de 2026 e guardá-lo como `Contratos2026.json` na pasta do projeto.
 2. `pip install pandas` e `python etl_obras.py`. É gerada a base `obras_publicas.db`.
-3. Abrir a base no DB Browser for SQLite e criar as vistas (por exemplo, a consulta acima).
+3. Abrir a base no DB Browser for SQLite e criar as vistas (correr o views.sql).
 4. Abrir o `.pbix` no Power BI Desktop e carregar em **Atualizar**.
 
 ---
