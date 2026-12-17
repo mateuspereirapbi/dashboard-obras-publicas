@@ -28,7 +28,7 @@ Análise dos contratos de **empreitadas de obras públicas** celebrados em Portu
    - `vw_evolucao_mensal`: investimento mensal e variação face ao mês anterior (`LAG`);
    - `vw_tipo_procedimento`: obras, valor total e valor médio por tipo de procedimento;
    - `vw_entidades_adjudicantes`: investimento por entidade adjudicante.
-3. **Visualização (`Dashboard_Obras_Publicas_2026.pbix`):** relatório Power BI com cartões de KPI, investimento por tipo de procedimento, mapa por local de execução e evolução mensal.
+3. **Visualização (`Dashboard_Obras_Publicas_2026.pbix`):** relatório Power BI com cartões de KPI, investimento por tipo de procedimento, top 10 adjudicatários por valor, mapa por local de execução e evolução mensal.
 
 ```sql
 CREATE VIEW vw_top_empreiteiros AS
