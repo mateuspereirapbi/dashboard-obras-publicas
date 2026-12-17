@@ -1,11 +1,13 @@
 -- Vistas de análise sobre fact_empreitadas (gerada por etl_obras.py)
 
 -- 1. Ranking nacional de empreiteiros por valor adjudicado
+-- Agrupa só pelo NIF: a mesma empresa aparece com o nome escrito de formas
+-- diferentes (ex.: maiúsculas/minúsculas), e o NIF é o identificador único.
 DROP VIEW IF EXISTS vw_top_empreiteiros;
 CREATE VIEW vw_top_empreiteiros AS
 SELECT
     adjudicatario_nif,
-    adjudicatario_nome,
+    MAX(adjudicatario_nome)                          AS adjudicatario_nome,
     COUNT(idcontrato)                                AS num_obras_ganhas,
     ROUND(SUM(precocontratual), 2)                   AS valor_total_adjudicado,
     ROUND(100.0 * SUM(precocontratual)
@@ -13,7 +15,7 @@ SELECT
     RANK() OVER (ORDER BY SUM(precocontratual) DESC) AS ranking_nacional
 FROM fact_empreitadas
 WHERE adjudicatario_nif IS NOT NULL
-GROUP BY adjudicatario_nif, adjudicatario_nome;
+GROUP BY adjudicatario_nif;
 
 -- 2. Evolução mensal do investimento e variação face ao mês anterior
 DROP VIEW IF EXISTS vw_evolucao_mensal;
@@ -47,14 +49,14 @@ SELECT
 FROM fact_empreitadas
 GROUP BY tipoprocedimento;
 
--- 4. Investimento por entidade adjudicante
+-- 4. Investimento por entidade adjudicante (agrupado pelo NIF)
 DROP VIEW IF EXISTS vw_entidades_adjudicantes;
 CREATE VIEW vw_entidades_adjudicantes AS
 SELECT
     adjudicante_nif,
-    adjudicante_nome,
+    MAX(adjudicante_nome)          AS adjudicante_nome,
     COUNT(idcontrato)              AS total_contratos,
     ROUND(SUM(precocontratual), 2) AS investimento_total_adjudicado,
     ROUND(AVG(precocontratual), 2) AS valor_medio_contrato
 FROM fact_empreitadas
-GROUP BY adjudicante_nif, adjudicante_nome;
+GROUP BY adjudicante_nif;
