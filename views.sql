@@ -60,3 +60,28 @@ SELECT
     ROUND(AVG(precocontratual), 2) AS valor_medio_contrato
 FROM fact_empreitadas
 GROUP BY adjudicante_nif;
+
+-- 5. Indicadores gerais (KPIs) num só registo
+DROP VIEW IF EXISTS vw_kpis;
+CREATE VIEW vw_kpis AS
+SELECT
+    COUNT(idcontrato)              AS total_obras,
+    ROUND(SUM(precocontratual), 2) AS total_investido,
+    ROUND(AVG(precocontratual), 2) AS valor_medio,
+    ROUND(AVG(prazoexecucao), 1)   AS prazo_medio_dias,
+    ROUND(SUM(poupanca), 2)        AS poupanca_total
+FROM fact_empreitadas;
+
+-- 6. Investimento por local de execução (para o mapa)
+-- O campo vem como texto de lista, ex.: ['Portugal, Lisboa, Lisboa'];
+-- tiramos os parênteses retos e as aspas.
+DROP VIEW IF EXISTS vw_investimento_local;
+CREATE VIEW vw_investimento_local AS
+SELECT
+    TRIM(REPLACE(REPLACE(REPLACE(localexecucao, '[', ''), ']', ''), '''', '')) AS local_execucao,
+    COUNT(idcontrato)              AS total_obras,
+    ROUND(SUM(precocontratual), 2) AS investimento
+FROM fact_empreitadas
+WHERE localexecucao IS NOT NULL
+GROUP BY local_execucao;
+
