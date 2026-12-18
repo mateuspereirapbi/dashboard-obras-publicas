@@ -30,5 +30,44 @@ Análise dos contratos de **empreitadas de obras públicas** celebrados em Portu
    - `vw_entidades_adjudicantes`: investimento por entidade adjudicante;
    - `vw_kpis`: os indicadores gerais (obras, investimento, valor médio, prazo médio e poupança);
    - `vw_investimento_local`: investimento por local de execução, com o texto do local limpo.
-3. **Visualização (`Dashboard_Obras_Publicas_2026.pbix`):** o Power BI liga-se às vistas SQL (com um script Python) e todos os gráficos vêm delas: cartões de KPI, investimento por tipo de procedimento, top 10 adjudicatários, mapa por local de execução e evolução mensal (com a variação face ao
+3. **Visualização (`Dashboard_Obras_Publicas_2026.pbix`):** o Power BI liga-se às vistas SQL (com um script Python) e todos os gráficos vêm delas: cartões de KPI, investimento por tipo de procedimento, top 10 adjudicatários, mapa por local de execução e evolução mensal (com a variação face ao mês anterior nas dicas). Os cálculos ficam no SQL, onde são validados; o Power BI faz a visualização.
+
+```sql
+CREATE VIEW vw_top_empreiteiros AS
+SELECT
+    adjudicatario_nif,
+    MAX(adjudicatario_nome)                          AS adjudicatario_nome,
+    COUNT(idcontrato)                                AS num_obras_ganhas,
+    ROUND(SUM(precocontratual), 2)                   AS valor_total_adjudicado,
+    ROUND(100.0 * SUM(precocontratual)
+          / (SELECT SUM(precocontratual) FROM fact_empreitadas), 2) AS quota_valor_pct,
+    RANK() OVER (ORDER BY SUM(precocontratual) DESC) AS ranking_nacional
+FROM fact_empreitadas
+WHERE adjudicatario_nif IS NOT NULL
+GROUP BY adjudicatario_nif;
+```
+
+## Critérios e qualidade dos dados
+
+- São consideradas as empreitadas de obras públicas cujo **CPV principal** começa por 45 (trabalhos de construção); as concessões ficam de fora.
+- Foram removidos 66 registos sem preço contratual ou sem data de celebração.
+- Os rankings agrupam pelo **NIF**, porque a mesma empresa aparece com o nome escrito de formas diferentes (por exemplo, em maiúsculas e minúsculas). Agrupar por nome contava a mesma empresa várias vezes.
+- Há 1 contrato executado em Moçambique: é real, está incluído nos totais, mas foi filtrado do mapa, que mostra a distribuição nacional.
+- A **poupança** só é calculada quando o preço base e o preço contratual são válidos e o preço base não excede 3× o contratual. Isto evita contar várias vezes o preço base de procedimentos com vários lotes, bem como erros de registo.
+
+## Dados
+
+Fonte: [Contratos públicos – Portal BASE (IMPIC), contratos de 2012 a 2026](https://dados.gov.pt/pt/datasets/contratos-publicos-portal-base-impic-contratos-de-2012-a-2026), em dados.gov.pt.
+Ficheiro usado: `Contratos2026.json` (cerca de 570 MB, por isso não está incluído neste repositório). Data de extração: 29/10/2026.
+
+## Como correr
+
+1. Descarregar o ficheiro de contratos de 2026 e guardá-lo como `Contratos2026.json` na pasta do projeto.
+2. `pip install pandas` e `python etl_obras.py`. É gerada a base `obras_publicas.db`.
+3. Abrir a base no DB Browser for SQLite e criar as vistas (correr o views.sql).
+4. Abrir o `.pbix` no Power BI Desktop, ajustar o caminho da base no script Python (Transformar dados → Origem) e carregar em **Atualizar**.
+
+---
+
+**Autor:** Mateus Alves Pereira · [LinkedIn](https://linkedin.com/in/mateusalvespereira)
 
