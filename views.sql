@@ -1,8 +1,6 @@
 -- Vistas de análise sobre fact_empreitadas (gerada por etl_obras.py)
 
 -- 1. Ranking nacional de empreiteiros por valor adjudicado
--- Agrupa só pelo NIF: a mesma empresa aparece com o nome escrito de formas
--- diferentes (ex.: maiúsculas/minúsculas), e o NIF é o identificador único.
 DROP VIEW IF EXISTS vw_top_empreiteiros;
 CREATE VIEW vw_top_empreiteiros AS
 SELECT
