@@ -2,7 +2,8 @@
 
 Análise dos contratos de **empreitadas de obras públicas** celebrados em Portugal entre **janeiro e outubro de 2026**, com dados abertos do Portal BASE. O projeto cobre todo o processo: extração e limpeza em **Python**, modelação e consultas em **SQL (SQLite)** e um dashboard interativo em **Power BI**.
 
-<img width="1295" height="734" alt="image" src="https://github.com/user-attachments/assets/2ae9c370-4eee-4e2a-806f-d06a9e0e4af9" />
+<img width="1296" height="733" alt="image" src="https://github.com/user-attachments/assets/c5366bb0-89aa-41ea-9be6-3ff9d7797cef" />
+
 
 
 ## Principais conclusões
