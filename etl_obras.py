@@ -31,7 +31,6 @@ df_bruto.columns = [col.lower().strip() for col in df_bruto.columns]
 # dicionários. Extraímos os campos úteis ANTES de converter tudo para texto.
 # ------------------------------------------------------------------------------
 def primeiro(valor, chave):
-    """Devolve 'chave' do primeiro dicionário de uma lista (ou None)."""
     if isinstance(valor, list) and valor and isinstance(valor[0], dict):
         return valor[0].get(chave)
     if isinstance(valor, dict):
